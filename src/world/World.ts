@@ -57,13 +57,8 @@ export class World {
   }
 
   /** Samples terrain height at any world coordinate. Falls back to noise if chunk not loaded. */
-  getHeightAt(wx: number, wz: number): number {
-    // Prefer computing deterministically from noise so the player never falls through
-    // an unloaded chunk. This mirrors the logic in Chunk.getHeightAt.
-    const n = this.noise.fbm(wx, wz, 4, 0.5, 2.0);
-    const detail = this.noise.valueNoise2D(wx, wz, TERRAIN.NOISE_SCALE * 4);
-    const height = (n * 0.8 + detail * 0.2) * TERRAIN.MAX_HEIGHT - TERRAIN.MAX_HEIGHT * 0.25;
-    return Math.max(-6, height);
+  getHeightAt(_wx: number, _wz: number): number {
+    return TERRAIN.BASE_HEIGHT;
   }
 
   /** Initial chunk load at the origin. */

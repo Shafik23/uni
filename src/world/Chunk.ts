@@ -4,10 +4,11 @@ import { NoiseGenerator } from './noise.ts';
 /** All tweakable constants for terrain generation. */
 export const TERRAIN = {
   CHUNK_SIZE: 40, // World units per chunk
-  GRID_SEGMENTS: 16, // Quads per chunk side (lower = more low-poly)
-  MAX_HEIGHT: 28, // Maximum terrain height
+  GRID_SEGMENTS: 24, // Quads per chunk side
+  BASE_HEIGHT: 2.5, // Flat ground height (above water level)
+  MAX_HEIGHT: 14, // Reserved for future terrain bands
   WATER_LEVEL: 1.5, // Water plane height
-  NOISE_SCALE: 0.015, // Base frequency of the terrain noise
+  NOISE_SCALE: 0.0045, // Reserved for future noise detail
   OBJECT_DENSITY: 0.035, // Chance per candidate cell to spawn an object
   SEED: 'wanderlust-2026'
 } as const;
@@ -123,12 +124,8 @@ export class Chunk {
   }
 
   /** Samples the procedural height at world coordinates. */
-  public getHeightAt(wx: number, wz: number): number {
-    const n = this.noise.fbm(wx, wz, 4, 0.5, 2.0);
-    // Blend large rolling hills with smaller detail
-    const detail = this.noise.valueNoise2D(wx, wz, TERRAIN.NOISE_SCALE * 4);
-    const height = (n * 0.8 + detail * 0.2) * TERRAIN.MAX_HEIGHT - TERRAIN.MAX_HEIGHT * 0.25;
-    return Math.max(-6, height);
+  public getHeightAt(_wx: number, _wz: number): number {
+    return TERRAIN.BASE_HEIGHT;
   }
 
   /** Classifies a height value into a terrain band. */
