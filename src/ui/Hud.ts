@@ -29,7 +29,7 @@ export class Hud {
     const el = document.createElement('div');
     el.id = 'start-screen';
     el.innerHTML = `
-      <h1>Free World Explorer</h1>
+      <h1>Uni</h1>
       <p>Click anywhere to enter the world</p>
       <p><small>Seed: <strong>${TERRAIN.SEED}</strong></small></p>
     `;
