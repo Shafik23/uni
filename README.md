@@ -1,6 +1,8 @@
 # Free World Explorer
 
-A minimalist, endless first-person walking simulator built with **Vite**, **TypeScript**, and **Three.js**.
+_A minimalist, endless first-person walking simulator built with **Vite**, **TypeScript**, and **Three.js**._
+
+> **"uni"** is short for **universe** — an open-ended world to wander through.
 
 The world is procedurally generated from a seed, with low-poly terrain, water, sparse landmarks, and a simple sky. The focus is on the feeling of freedom and open-ended exploration rather than graphical fidelity.
 
