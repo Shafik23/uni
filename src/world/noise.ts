@@ -40,10 +40,10 @@ export class SeededRandom {
 
 /** Deterministic noise helper bound to a seed. */
 export class NoiseGenerator {
-  private seed: string;
+  private seedHash: number;
 
   constructor(seed: string) {
-    this.seed = seed;
+    this.seedHash = this.hashString(seed);
   }
 
   /**
@@ -51,17 +51,25 @@ export class NoiseGenerator {
    * Returns a value in [0, 1).
    */
   hash2(x: number, z: number): number {
-    const s = `${this.seed}:${x},${z}`;
-    let hash = 2166136261;
-    for (let i = 0; i < s.length; i++) {
-      hash ^= s.charCodeAt(i);
-      hash += (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
-    }
-    hash = (hash >>> 0) || 1;
+    let hash = this.seedHash;
+    hash ^= Math.imul(x | 0, 0x9e3779b1);
+    hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+    hash ^= Math.imul(z | 0, 0xc2b2ae35);
+    hash = Math.imul(hash ^ (hash >>> 13), 0x27d4eb2d);
+    hash = (hash ^ (hash >>> 15)) >>> 0;
     let t = (hash += 0x6d2b79f5);
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  private hashString(value: string): number {
+    let hash = 2166136261;
+    for (let i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0) || 1;
   }
 
   private fade(t: number): number {

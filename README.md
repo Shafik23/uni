@@ -1,44 +1,45 @@
-# Free World Explorer
+# UNI — Field Survey 026
 
-_A minimalist, endless first-person walking simulator built with **Vite**, **TypeScript**, and **Three.js**._
+A tiny first-person expedition across an endless low-poly frontier, built with Vite, TypeScript, and Three.js.
 
-> **"uni"** is short for **universe** — an open-ended world to wander through.
+Seven luminous echoes are scattered through a deterministic procedural world. Follow the survey compass, send signal pulses, cross meadows and flooded tidelines, and record each recovery in the field journal.
 
-The world is procedurally generated from a seed, with low-poly terrain, water, sparse landmarks, and a simple sky. The focus is on the feeling of freedom and open-ended exploration rather than graphical fidelity.
-
-## Quick Start
+## Run it
 
 ```bash
 npm install
 npm run dev
 ```
 
-Click the start screen to enter pointer-lock and begin walking.
+Open the local URL in a desktop browser, choose **Begin expedition**, and allow pointer lock.
 
 ## Controls
 
 | Input | Action |
-|-------|--------|
+| --- | --- |
 | `WASD` | Move |
-| `Mouse` | Look around |
-| `Shift` | Sprint |
-| `Space` | Jump |
-| `Esc` | Release cursor |
-| `R` | Reset position |
+| Mouse | Look |
+| `Shift` | Run |
+| `Space` | Leap |
+| `Q` | Send a survey pulse |
+| `Tab` | Open field notes |
+| `R` | Return to origin |
+| `Esc` | Pause / release the cursor |
 
-## Project Structure
+## What is generated
 
-- `src/main.ts` — Renderer, scene, lights, fog, skydome, and main loop.
-- `src/world/World.ts` — Infinite chunk manager.
-- `src/world/Chunk.ts` — Terrain generation and object placement.
-- `src/world/noise.ts` — Seeded random/noise utilities.
-- `src/player/PlayerController.ts` — First-person controls and physics.
-- `src/ui/Hud.ts` — Start screen, instructions, and HUD.
+- Seamless FBM and ridged-noise terrain with a safe spawn sanctuary
+- Tideline, meadow, grove, highland, and rare aether biomes
+- Instanced trees, boulders, and emissive crystal formations
+- Deterministically placed collectible echoes that persist across chunk reloads
+- Streamed chunks, global water, moving shadows, sky cycle, stars, and procedural sound
 
-## Building
+The same seed and world coordinates always produce the same terrain, biome, props, and echo placement. Gameplay uses no external art or audio assets.
+
+## Build
 
 ```bash
 npm run build
 ```
 
-Output is written to `dist/`.
+The command runs TypeScript in strict mode and produces the optimized app in `dist/`.
