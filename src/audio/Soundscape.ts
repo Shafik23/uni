@@ -1,8 +1,13 @@
+import type { Biome } from '../world/Chunk.ts';
+
 export class Soundscape {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private muted = false;
   private started = false;
+  private windFilter: BiquadFilterNode | null = null;
+  private windGain: GainNode | null = null;
+  private lastEnvironmentUpdate = 0;
 
   async unlock(): Promise<void> {
     this.ensureContext();
@@ -44,6 +49,44 @@ export class Soundscape {
 
   playStep(sprinting: boolean): void {
     this.tone(sprinting ? 72 : 64, 48, 0.045, sprinting ? 0.022 : 0.015, 'triangle');
+  }
+
+  playWindStep(): void {
+    this.tone(96, 720, 0.24, 0.09, 'sine');
+    this.tone(320, 110, 0.3, 0.04, 'triangle', 0.03);
+  }
+
+  playUnlock(note: number): void {
+    const root = 220 * Math.pow(2, note / 12);
+    this.tone(root, root * 2, 0.5, 0.08, 'sine');
+    this.tone(root * 1.5, root * 2.5, 0.7, 0.055, 'triangle', 0.08);
+  }
+
+  playFinale(): void {
+    const notes = [0, 4, 7, 11, 14, 19, 24];
+    notes.forEach((semitone, index) => {
+      const frequency = 196 * Math.pow(2, semitone / 12);
+      this.tone(frequency, frequency * 1.015, 1.8, 0.1, 'sine', index * 0.18);
+    });
+    this.tone(98, 392, 3.2, 0.08, 'triangle', 0.25);
+  }
+
+  updateEnvironment(biome: Biome, speed: number, chorusRestored: boolean): void {
+    if (!this.context || !this.windFilter || !this.windGain) return;
+    const now = this.context.currentTime;
+    if (now - this.lastEnvironmentUpdate < 0.12) return;
+    this.lastEnvironmentUpdate = now;
+    const frequencies: Record<Biome, number> = {
+      tideline: 760,
+      meadow: 610,
+      grove: 430,
+      highlands: 900,
+      aether: 1120
+    };
+    const targetFrequency = frequencies[biome] + Math.min(speed, 18) * 22;
+    const targetGain = 0.055 + Math.min(speed / 18, 1) * 0.035 + (chorusRestored ? 0.025 : 0);
+    this.windFilter.frequency.setTargetAtTime(targetFrequency, now, 0.4);
+    this.windGain.gain.setTargetAtTime(targetGain, now, 0.5);
   }
 
   private ensureContext(): void {
@@ -99,7 +142,9 @@ export class Soundscape {
     source.loop = true;
     filter.type = 'lowpass';
     filter.frequency.value = 620;
-    gain.gain.value = 0.07;
+    gain.gain.value = 0.055;
+    this.windFilter = filter;
+    this.windGain = gain;
     source.connect(filter).connect(gain).connect(this.master);
     source.start();
   }

@@ -6,6 +6,7 @@ export interface HudActions {
   onPlay: () => void;
   onReset: () => void;
   onToggleSound: () => boolean;
+  onJournalChange: (open: boolean) => void;
 }
 
 export interface Telemetry {
@@ -19,6 +20,11 @@ export interface Telemetry {
   speed: number;
   pulseCooldown: number;
   sprinting: boolean;
+  flow: number;
+  gliding: boolean;
+  dashing: boolean;
+  windStepProgress: number;
+  windStepUnlocked: boolean;
 }
 
 type HudState = 'ready' | 'playing' | 'paused' | 'error';
@@ -52,12 +58,20 @@ export class Hud {
   private readonly journal: HTMLElement;
   private readonly journalEntries: HTMLOListElement;
   private readonly soundButton: HTMLButtonElement;
+  private readonly windStepMeter: HTMLElement;
+  private readonly controlsRibbon: HTMLElement;
+  private readonly resonanceNotches: HTMLElement[];
+  private readonly finale: HTMLElement;
+  private readonly onJournalChange: (open: boolean) => void;
   private state: HudState = 'ready';
   private hasPlayed = false;
   private toastTimer = 0;
   private lastTelemetryUpdate = 0;
+  private signalLockUntil = 0;
+  private tutorialStage = 0;
 
   constructor(parent: HTMLElement, actions: HudActions) {
+    this.onJournalChange = actions.onJournalChange;
     this.container = document.createElement('div');
     this.container.id = 'ui-root';
     this.container.dataset.state = 'ready';
@@ -82,6 +96,9 @@ export class Hud {
       <aside class="mission-panel">
         <p class="eyebrow">ACTIVE SURVEY</p>
         <div class="mission-title"><span>Recover the echoes</span><strong>0 / 7</strong></div>
+        <div class="resonance-notches" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
         <p class="signal-distance">Press <kbd>Q</kbd> to send a pulse</p>
         <div class="pulse-meter"><i></i></div>
         <p class="pulse-label">Pulse ready</p>
@@ -93,14 +110,12 @@ export class Hud {
         <div><span>PACE</span><strong class="speed-value">0.0 m/s</strong></div>
       </aside>
 
-      <div class="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="reticle" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><b class="wind-step-meter"><i></i></b>
+      </div>
 
       <div class="controls-ribbon">
-        <span><kbd>WASD</kbd> Move</span>
-        <span><kbd>SHIFT</kbd> Run</span>
-        <span><kbd>SPACE</kbd> Leap</span>
-        <span><kbd>Q</kbd> Pulse</span>
-        <span><kbd>TAB</kbd> Field notes</span>
+        <span class="context-copy"><kbd>WASD</kbd> Move <b>·</b> <kbd>SHIFT</kbd> Build flow</span>
       </div>
 
       <section class="field-journal" aria-label="Field notes">
@@ -115,6 +130,12 @@ export class Hud {
       <div class="discovery-toast" role="status" aria-live="polite">
         <span></span><strong></strong><p></p>
       </div>
+
+      <section class="finale-card" aria-live="polite">
+        <span>CHORUS / 07</span>
+        <h2>The horizon answers.</h2>
+        <p>Seven voices, one living sky.</p>
+      </section>
 
       <button class="sound-toggle" type="button" aria-label="Mute sound">SOUND / ON</button>
 
@@ -137,6 +158,12 @@ export class Hud {
           <button class="primary-action resume-action" type="button">Resume expedition <span>↗</span></button>
           <button class="secondary-action reset-action" type="button">Return to origin</button>
           <p class="pause-tip">Press <kbd>Esc</kbd> at any time to release the cursor.</p>
+          <div class="pause-controls">
+            <span><kbd>WASD</kbd> move</span><span><kbd>SHIFT</kbd> build flow</span>
+            <span><kbd>SPACE</kbd> leap / glide</span><span><kbd>E</kbd> wind-step</span>
+            <span><kbd>Q</kbd> pulse</span><span><kbd>TAB</kbd> field notes</span>
+            <span><kbd>M</kbd> sound on / off</span>
+          </div>
         </div>
 
         <div class="error-card overlay-card">
@@ -174,6 +201,12 @@ export class Hud {
     this.journal = this.query('.field-journal');
     this.journalEntries = this.query('.field-journal ol');
     this.soundButton = this.query('.sound-toggle');
+    this.windStepMeter = this.query('.wind-step-meter i');
+    this.controlsRibbon = this.query('.controls-ribbon');
+    this.resonanceNotches = Array.from(
+      this.container.querySelectorAll<HTMLElement>('.resonance-notches i')
+    );
+    this.finale = this.query('.finale-card');
 
     this.playButton.addEventListener('click', actions.onPlay);
     this.resumeButton.addEventListener('click', actions.onPlay);
@@ -182,16 +215,22 @@ export class Hud {
       actions.onReset();
       actions.onPlay();
     });
-    this.soundButton.addEventListener('click', () => {
+    const toggleSound = (): void => {
       const muted = actions.onToggleSound();
       this.soundButton.textContent = muted ? 'SOUND / OFF' : 'SOUND / ON';
       this.soundButton.setAttribute('aria-label', muted ? 'Enable sound' : 'Mute sound');
-    });
+    };
+    this.soundButton.addEventListener('click', toggleSound);
 
     window.addEventListener('keydown', (event) => {
+      if (event.code === 'KeyM') {
+        toggleSound();
+        return;
+      }
       if (event.code !== 'Tab' || this.state !== 'playing') return;
       event.preventDefault();
       this.journal.classList.toggle('is-open');
+      this.onJournalChange(this.journal.classList.contains('is-open'));
     });
 
     if (window.matchMedia('(pointer: coarse)').matches) {
@@ -204,9 +243,11 @@ export class Hud {
       this.hasPlayed = true;
       this.setState('playing');
       this.journal.classList.remove('is-open');
-      window.setTimeout(() => this.container.classList.add('onboarding-complete'), 6500);
+      this.onJournalChange(false);
       return;
     }
+    this.journal.classList.remove('is-open');
+    this.onJournalChange(false);
     if (this.hasPlayed) {
       this.setState('paused');
       window.setTimeout(() => this.resumeButton.focus(), 0);
@@ -231,20 +272,45 @@ export class Hud {
     this.signalCount.textContent = `${data.echoCount} / ${data.echoGoal}`;
     this.speedValue.textContent = `${data.speed.toFixed(1)} m/s`;
     this.container.classList.toggle('is-sprinting', data.sprinting);
+    this.container.classList.toggle('has-flow', data.flow > 0.72);
+    this.container.classList.toggle('is-gliding', data.gliding);
+    this.container.classList.toggle('is-dashing', data.dashing);
+    this.container.classList.toggle('wind-step-unlocked', data.windStepUnlocked);
+    this.windStepMeter.style.transform = `scaleX(${data.windStepProgress.toFixed(3)})`;
 
+    if (this.tutorialStage === 0 && data.speed > 2) {
+      this.tutorialStage = 1;
+      this.controlsRibbon.innerHTML =
+        '<span class="context-copy"><kbd>Q</kbd> Pulse <b>·</b> Mark the nearest echo</span>';
+    }
+    if (this.tutorialStage === 2 && data.dashing) {
+      this.container.classList.add('onboarding-complete');
+      this.tutorialStage = 99;
+    }
+    if (this.tutorialStage === 3 && data.gliding) {
+      this.container.classList.add('onboarding-complete');
+      this.tutorialStage = 99;
+    }
+
+    const signalLocked = now < this.signalLockUntil;
+    this.container.classList.toggle('signal-locked', signalLocked);
     if (data.nearestDistance === null || data.nearestBearing === null) {
       this.signalDistance.textContent =
         data.echoCount >= data.echoGoal
           ? 'Expedition complete / free roam'
-          : 'Scanning the horizon…';
+          : 'The horizon is quiet';
       this.objectiveMarker.classList.add('is-hidden');
     } else {
       this.signalDistance.textContent =
         data.echoCount >= data.echoGoal
           ? `Free-roam echo / ${Math.ceil(data.nearestDistance)}m`
-          : data.nearestDistance < 4
-          ? 'Signal within reach'
-          : `Nearest signal / ${Math.ceil(data.nearestDistance)}m`;
+          : signalLocked
+            ? `Echo locked / ${Math.ceil(data.nearestDistance)}m`
+            : data.nearestDistance < 12
+              ? 'Signal close'
+              : data.nearestDistance < 45
+                ? 'Signal rising'
+                : 'Signal faint';
       const relative = normalizeAngle(data.nearestBearing - heading);
       const markerPosition = THREE_CLAMP(relative / 75, -1, 1);
       this.objectiveMarker.style.left = `${50 + markerPosition * 42}%`;
@@ -270,10 +336,22 @@ export class Hud {
       'North of nowhere',
       'Home frequency'
     ];
+    const transcripts = [
+      'I remember the first footstep.',
+      'The oldest trees lean toward a song.',
+      'Distance is only light taking its time.',
+      'Stone keeps every voice it is given.',
+      'Weather is the world breathing out.',
+      'North is wherever you choose to continue.',
+      'You were never outside the chorus.'
+    ];
     const entry = document.createElement('li');
-    entry.innerHTML = `<span>${String(count).padStart(2, '0')}</span><div><strong>${names[(count - 1) % names.length]}</strong><p>Recovered in ${BIOME_LABELS[biome].toLowerCase()}</p></div>`;
+    entry.innerHTML = `<span>${String(count).padStart(2, '0')}</span><div><strong>${names[(count - 1) % names.length]}</strong><p>Recovered in ${BIOME_LABELS[biome].toLowerCase()}</p><blockquote>${transcripts[(count - 1) % transcripts.length]}</blockquote></div>`;
     this.journalEntries.appendChild(entry);
     this.journal.classList.add('has-entries');
+    this.resonanceNotches.forEach((notch, index) => {
+      notch.classList.toggle('is-lit', index < count);
+    });
     this.showToast(
       `Echo ${count} recovered`,
       count >= goal ? 'The chorus is complete. The frontier is yours.' : names[(count - 1) % names.length]
@@ -284,21 +362,61 @@ export class Hud {
       this.query('.mission-title span').textContent = 'Chorus restored';
       this.signalDistance.textContent = 'Expedition complete / free roam';
       this.container.classList.add('is-complete');
+      const completion = document.createElement('div');
+      completion.className = 'journal-completion';
+      completion.innerHTML =
+        '<span>FIELD SURVEY 026 / COMPLETE</span><strong>◆ ◆ ◆ ◆ ◆ ◆ ◆</strong><p>The frontier continues.</p>';
+      this.journal.appendChild(completion);
+      this.showFinale();
     }
   }
 
   showPulse(distance: number | null): void {
+    this.signalLockUntil = performance.now() + 5500;
+    if (this.tutorialStage === 1) {
+      this.tutorialStage = 99;
+      window.setTimeout(() => this.container.classList.add('onboarding-complete'), 1500);
+    }
     this.showToast(
-      'Survey pulse sent',
-      distance === null ? 'No signal in the loaded horizon.' : `Signal response at ${Math.ceil(distance)}m.`
+      distance === null ? 'The horizon is quiet' : 'Echo locked',
+      distance === null
+        ? 'Keep moving and send another pulse.'
+        : `${Math.ceil(distance)}m away. Follow the sky-beam.`
     );
     this.container.classList.remove('pulse-flash');
     void this.container.offsetWidth;
     this.container.classList.add('pulse-flash');
   }
 
+  showUnlock(kind: 'wind-step' | 'glide'): void {
+    window.setTimeout(() => {
+      this.container.classList.remove('onboarding-complete');
+      if (kind === 'wind-step') {
+        this.tutorialStage = 2;
+        this.controlsRibbon.innerHTML =
+          '<span class="context-copy"><kbd>E</kbd> Wind-step <b>·</b> Steer with <kbd>WASD</kbd></span>';
+        this.showToast('Wind-step attuned', 'Press E to burst across the frontier.');
+      } else {
+        this.tutorialStage = 3;
+        this.controlsRibbon.innerHTML =
+          '<span class="context-copy"><kbd>SPACE</kbd> Hold airborne <b>·</b> Catch the aether</span>';
+        this.showToast('Aether sail attuned', 'Hold Space while falling to glide.');
+      }
+    }, 1000);
+  }
+
   showReset(): void {
     this.showToast('Returned to origin', 'Survey bearing and momentum recalibrated.');
+  }
+
+  private showFinale(): void {
+    this.finale.classList.add('is-visible');
+    this.container.classList.add('finale-active');
+    window.setTimeout(() => {
+      this.finale.classList.remove('is-visible');
+      this.container.classList.remove('finale-active');
+      this.showToast('Final transcript logged', 'Press Tab to read the completed chorus.');
+    }, 7600);
   }
 
   private showToast(title: string, body: string): void {

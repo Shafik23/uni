@@ -71,7 +71,7 @@ export class World {
     return sampleTerrain(this.noise, wx, wz).biome;
   }
 
-  getNearestEcho(position: THREE.Vector3): NearestEcho | null {
+  getNearestEcho(position: Readonly<THREE.Vector3>): NearestEcho | null {
     let nearest: NearestEcho | null = null;
     for (const chunk of this.chunks.values()) {
       for (const echo of chunk.echoes) {
@@ -88,11 +88,13 @@ export class World {
     return nearest;
   }
 
-  collectNearby(position: THREE.Vector3, radius = 2.8): EchoCollection | null {
+  collectNearby(position: Readonly<THREE.Vector3>, radius = 2.8): EchoCollection | null {
+    if (this.collectedEchoes.size >= WORLD.ECHO_GOAL) return null;
     const echo = this.findEchoWithin(position, radius);
     if (!echo) return null;
     this.collectedEchoes.add(echo.key);
     echo.node.visible = false;
+    echo.beacon.visible = false;
     return {
       key: echo.key,
       position: echo.position.clone(),
@@ -111,6 +113,21 @@ export class World {
 
   getEchoCount(): number {
     return this.collectedEchoes.size;
+  }
+
+  revealNearestEcho(
+    position: Readonly<THREE.Vector3>,
+    elapsed: number,
+    duration = 5.5
+  ): NearestEcho | null {
+    const nearest = this.getNearestEcho(position);
+    if (!nearest) return null;
+    const echo = this.findEchoAt(nearest.position);
+    if (echo) {
+      echo.revealedUntil = elapsed + duration;
+      echo.beacon.visible = true;
+    }
+    return nearest;
   }
 
   private refreshChunkQueue(cx: number, cz: number): void {
@@ -149,12 +166,28 @@ export class World {
     }
   }
 
-  private findEchoWithin(position: THREE.Vector3, radius: number): EchoRecord | null {
+  private findEchoWithin(position: Readonly<THREE.Vector3>, radius: number): EchoRecord | null {
     for (const chunk of this.chunks.values()) {
       for (const echo of chunk.echoes) {
         if (!echo.node.visible || this.collectedEchoes.has(echo.key)) continue;
-        if (echo.position.distanceTo(position) <= radius) return echo;
+        if (
+          Math.hypot(
+            echo.position.x - position.x,
+            echo.position.y - position.y,
+            echo.position.z - position.z
+          ) <= radius
+        ) {
+          return echo;
+        }
       }
+    }
+    return null;
+  }
+
+  private findEchoAt(position: THREE.Vector3): EchoRecord | null {
+    for (const chunk of this.chunks.values()) {
+      const echo = chunk.echoes.find((candidate) => candidate.position === position);
+      if (echo) return echo;
     }
     return null;
   }
@@ -168,8 +201,13 @@ export class World {
         echo.node.children[1].rotation.z = elapsed * 0.35;
         const pulse = 1 + Math.sin(elapsed * 2.6 + echo.position.x) * 0.07;
         echo.node.scale.setScalar(pulse);
-        echo.node.position.y =
-          echo.position.y - chunk.mesh.position.y + Math.sin(elapsed * 1.7) * 0.22;
+        echo.node.position.y = 2.1 + Math.sin(elapsed * 1.7) * 0.22;
+        echo.beacon.visible = echo.revealedUntil > elapsed;
+        if (echo.beacon.visible) {
+          echo.beacon.rotation.y = elapsed * 0.15;
+          const beamPulse = 0.85 + Math.sin(elapsed * 3.4) * 0.15;
+          echo.beacon.scale.set(beamPulse, 1, beamPulse);
+        }
       }
     }
   }
